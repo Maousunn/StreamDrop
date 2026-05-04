@@ -53,6 +53,7 @@ StreamDrop/
 │   │   ├── App.js
 │   │   ├── screens/
 │   │   │   ├── JoinScreen.js
+│   │   │   ├── QRScanScreen.js        # Built-in camera scanner
 │   │   │   └── WatchScreen.js
 │   │   ├── hooks/
 │   │   │   ├── useSignaling.js
@@ -135,14 +136,24 @@ Open **http://localhost:3000/host/** in Chrome or Edge on your PC.
 
 1. Edit `mobile/src/config/server.js`:
    ```js
-   export const SERVER_URL = 'http://192.168.1.23:3000';
+   export const SERVER_URL = 'http://YOUR_SERVER_IP:3000'; // Replace with your actual PC Wi-Fi IP
    ```
 
-2. Install and run:
+2. Install dependencies:
    ```bash
    cd mobile
    npm install
+   ```
+
+3. Run in Debug Mode (for development):
+   ```bash
    npx react-native run-android
+   ```
+
+4. Build Release APK (Optimized 30MB Universal App):
+   ```bash
+   cd android
+   gradlew assembleRelease
    ```
 
 ### Requirements
@@ -153,6 +164,7 @@ Open **http://localhost:3000/host/** in Chrome or Edge on your PC.
 
 ### Features
 
+- **Built-in QR Scanner** instantly reads host session codes
 - Fullscreen with landscape rotation
 - Auto-hide overlay controls
 - Quality badge showing current resolution
@@ -203,7 +215,7 @@ Open **http://localhost:3000/host/** in Chrome or Edge on your PC.
 
 - **Backend:** Node.js, Express, Socket.io, mediasoup
 - **Web Frontend:** Vanilla HTML/CSS/JS, mediasoup-client
-- **Mobile:** React Native 0.73, react-native-webrtc, mediasoup-client
+- **Mobile:** React Native 0.73, react-native-webrtc, react-native-camera-kit, mediasoup-client
 - **Design:** Custom dark theme, SVG icons, Inter + JetBrains Mono fonts
 
 ## License
