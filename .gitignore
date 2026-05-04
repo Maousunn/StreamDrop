@@ -1,0 +1,38 @@
+# Dependencies
+node_modules/
+mobile/node_modules/
+
+# Environment
+.env
+
+# Build artifacts
+mobile/android/app/build/
+mobile/android/.gradle/
+mobile/ios/Pods/
+mobile/ios/build/
+*.apk
+*.aab
+
+# Keystores (SECURITY)
+*.keystore
+*.jks
+
+# Logs
+*.log
+npm-debug.log*
+
+# OS files
+.DS_Store
+Thumbs.db
+
+# IDE
+.vscode/
+.idea/
+*.swp
+*.swo
+
+# Metro bundler
+mobile/.metro-health-check-*
+
+# Scaffold template (not part of the project)
+mobile_init/

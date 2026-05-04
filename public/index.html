@@ -1,0 +1,118 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="description" content="StreamDrop — Share your screen instantly with anyone on your local network. No downloads, no signup.">
+  <title>StreamDrop — Real-time Screen Sharing</title>
+  <link rel="stylesheet" href="/shared/streamdrop.css">
+  <script src="/shared/icons.js"></script>
+  <style>
+    .page { min-height: 100vh; display: flex; flex-direction: column; }
+    .main { flex: 1; display: flex; align-items: center; justify-content: center; padding: 60px 0; }
+    .landing { text-align: center; max-width: 560px; margin: 0 auto; }
+    .landing h1 { font-size: 2.8rem; line-height: 1.1; letter-spacing: -0.04em; margin-bottom: 16px; }
+    .landing .subtitle { font-size: 1.1rem; max-width: 420px; margin: 0 auto 36px; }
+    .action-cards { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin-bottom: 32px; }
+    .action-card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius-lg);
+      padding: 28px 20px;
+      text-decoration: none;
+      color: var(--text);
+      transition: border-color var(--transition), transform var(--transition);
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 12px;
+    }
+    .action-card:hover { border-color: var(--accent); transform: translateY(-2px); text-decoration: none; }
+    .action-card .card-icon {
+      width: 48px; height: 48px;
+      background: var(--accent-subtle);
+      border-radius: 12px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      color: var(--accent);
+    }
+    .action-card .card-title { font-size: 1.05rem; font-weight: 600; }
+    .action-card .card-desc { font-size: 0.8rem; color: var(--text2); line-height: 1.4; }
+
+    .features { margin-top: 12px; }
+    .features-heading { font-size: 0.72rem; color: var(--text3); text-transform: uppercase; letter-spacing: 0.08em; font-weight: 600; margin-bottom: 16px; }
+    .feature-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 8px; }
+    .feature-item {
+      display: flex; align-items: center; gap: 8px;
+      font-size: 0.82rem; color: var(--text2);
+      padding: 8px 12px;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius-sm);
+    }
+    .feature-item .icon { color: var(--accent); flex-shrink: 0; }
+
+    .footer {
+      padding: 20px 0;
+      text-align: center;
+      font-size: 0.75rem;
+      color: var(--text3);
+      border-top: 1px solid var(--border);
+    }
+
+    @media (max-width: 500px) {
+      .landing h1 { font-size: 2rem; }
+      .action-cards { grid-template-columns: 1fr; }
+    }
+  </style>
+</head>
+<body>
+  <div class="page">
+    <div class="container">
+      <header class="app-header">
+        <div class="logo">
+          <div class="logo-mark"><span class="icon"><svg viewBox="0 0 24 24"><path d="M2 16.1A5 5 0 0 1 5.9 20M2 12.05A9 9 0 0 1 9.95 20M2 8V6a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2h-6"/><line x1="2" y1="20" x2="2.01" y2="20"/></svg></span></div>
+          <span class="logo-text">StreamDrop</span>
+        </div>
+      </header>
+    </div>
+
+    <div class="main">
+      <div class="container">
+        <div class="landing fade-in">
+          <h1>Screen sharing<br>made simple</h1>
+          <p class="subtitle">Stream your screen to any device on your network. No accounts, no downloads for viewers — just a code.</p>
+
+          <div class="action-cards">
+            <a href="/host/" class="action-card">
+              <div class="card-icon"><span class="icon icon-lg"><svg viewBox="0 0 24 24"><rect x="2" y="3" width="20" height="14" rx="2" ry="2"/><line x1="8" y1="21" x2="16" y2="21"/><line x1="12" y1="17" x2="12" y2="21"/></svg></span></div>
+              <div class="card-title">Share Screen</div>
+              <div class="card-desc">Start a session and share your screen</div>
+            </a>
+            <a href="/receiver/" class="action-card">
+              <div class="card-icon"><span class="icon icon-lg"><svg viewBox="0 0 24 24"><polygon points="5 3 19 12 5 21 5 3"/></svg></span></div>
+              <div class="card-title">Watch Stream</div>
+              <div class="card-desc">Join a session with a 6-digit code</div>
+            </a>
+          </div>
+
+          <div class="features">
+            <div class="features-heading">Features</div>
+            <div class="feature-grid">
+              <div class="feature-item"><span class="icon icon-sm"><svg viewBox="0 0 24 24"><polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"/></svg></span> 60 FPS streaming</div>
+              <div class="feature-item"><span class="icon icon-sm"><svg viewBox="0 0 24 24"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg></span> Multi-viewer</div>
+              <div class="feature-item"><span class="icon icon-sm"><svg viewBox="0 0 24 24"><path d="M2 20h.01"/><path d="M7 20v-4"/><path d="M12 20v-8"/><path d="M17 20V8"/></svg></span> Adaptive quality</div>
+              <div class="feature-item"><span class="icon icon-sm"><svg viewBox="0 0 24 24"><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/><path d="M19.07 4.93a10 10 0 0 1 0 14.14"/><path d="M15.54 8.46a5 5 0 0 1 0 7.07"/></svg></span> System audio</div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <div class="container">
+      <div class="footer">StreamDrop — Open source screen sharing</div>
+    </div>
+  </div>
+</body>
+</html>

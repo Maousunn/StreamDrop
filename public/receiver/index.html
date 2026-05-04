@@ -1,0 +1,544 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="description" content="StreamDrop — Watch a shared screen in real-time.">
+  <title>StreamDrop — Watch</title>
+  <link rel="stylesheet" href="/shared/streamdrop.css">
+  <script src="https://cdn.socket.io/4.7.5/socket.io.min.js"></script>
+  <script src="/shared/mediasoup-client.js"></script>
+  <script src="/shared/icons.js"></script>
+  <style>
+    .page { min-height: 100vh; display: flex; flex-direction: column; }
+    .main { flex: 1; display: flex; align-items: center; justify-content: center; padding: 40px 0; }
+    .section { width: 100%; max-width: 440px; margin: 0 auto; }
+    .join-hero { text-align: center; margin-bottom: 24px; }
+    .field-error { font-size: 0.75rem; color: var(--red); margin-top: 4px; min-height: 1em; }
+
+    /* Waiting state */
+    .waiting-wrap { text-align: center; }
+    .waiting-spinner { width: 48px; height: 48px; border: 3px solid var(--border); border-top-color: var(--accent); border-radius: 50%; animation: spin 0.7s linear infinite; margin: 0 auto 20px; }
+
+    /* Ended state */
+    .ended-center { text-align: center; }
+    .ended-icon-wrap { width: 56px; height: 56px; border-radius: 14px; background: var(--surface); display: flex; align-items: center; justify-content: center; margin: 0 auto 16px; color: var(--text2); }
+  </style>
+</head>
+<body>
+  <!-- ═══ STATE: Join ═══ -->
+  <div id="stateJoin" class="page">
+    <div class="container">
+      <header class="app-header">
+        <div class="logo">
+          <div class="logo-mark"><span class="icon"><svg viewBox="0 0 24 24"><path d="M2 16.1A5 5 0 0 1 5.9 20M2 12.05A9 9 0 0 1 9.95 20M2 8V6a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2h-6"/><line x1="2" y1="20" x2="2.01" y2="20"/></svg></span></div>
+          <span class="logo-text">StreamDrop</span>
+        </div>
+      </header>
+    </div>
+    <div class="main">
+      <div class="container">
+        <div class="section fade-in">
+          <div class="join-hero">
+            <h1>Join a Stream</h1>
+            <p class="subtitle" style="margin-top:8px;">Enter the session code from the host to start watching.</p>
+          </div>
+          <div class="card">
+            <div class="input-group" style="margin-bottom:16px;">
+              <label class="input-label" for="inputSessionId">Session Code</label>
+              <input id="inputSessionId" class="input-field mono" type="text" placeholder="XK29QT" maxlength="6" autocomplete="off" spellcheck="false">
+            </div>
+            <div class="input-group" style="margin-bottom:16px;">
+              <label class="input-label" for="inputName">Your Name</label>
+              <input id="inputName" class="input-field" type="text" placeholder="Enter your name" maxlength="30" autocomplete="off">
+              <div class="field-error" id="nameError"></div>
+            </div>
+            <button id="btnJoin" class="btn btn-primary btn-lg" style="width:100%;">
+              Join Session
+            </button>
+            <div class="field-error" id="joinError" style="text-align:center; margin-top:8px;"></div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ═══ STATE: Waiting ═══ -->
+  <div id="stateWaiting" class="page" style="display:none;">
+    <div class="main">
+      <div class="container">
+        <div class="section waiting-wrap fade-in">
+          <div class="waiting-spinner"></div>
+          <h2>Waiting for host to share...</h2>
+          <p class="subtitle" style="margin-top:8px;">Session <span id="waitSessionId" class="session-id-chip"></span></p>
+          <p style="margin-top:10px; color:var(--text3); font-size:0.85rem;">
+            Hosted by <strong id="waitHostName" style="color:var(--text2);"></strong>
+          </p>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ═══ STATE: Watching ═══ -->
+  <div id="stateWatching" style="display:none;">
+    <div class="watch-container" id="watchContainer">
+      <video id="watchVideo" class="watch-video" autoplay playsinline></video>
+    </div>
+
+    <!-- Top overlay -->
+    <div class="watch-overlay-top" id="topOverlay">
+      <div class="overlay-left">
+        <div class="logo" style="gap:6px;">
+          <div class="logo-mark" style="width:26px;height:26px;border-radius:5px;"><span class="icon icon-sm"><svg viewBox="0 0 24 24"><path d="M2 16.1A5 5 0 0 1 5.9 20M2 12.05A9 9 0 0 1 9.95 20M2 8V6a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2h-6"/><line x1="2" y1="20" x2="2.01" y2="20"/></svg></span></div>
+          <span style="font-weight:600;font-size:0.8rem;color:var(--text);">StreamDrop</span>
+        </div>
+        <span id="watchSessionChip" class="session-id-chip"></span>
+        <span class="viewer-count">
+          <span class="dot"></span>
+          <span id="watchViewerCount">1</span>
+        </span>
+      </div>
+      <div class="overlay-right">
+        <span id="qualityBadge" class="quality-badge high"></span>
+      </div>
+    </div>
+
+    <!-- Bottom overlay -->
+    <div class="watch-overlay-bottom" id="bottomOverlay">
+      <div class="quality-selector" id="qualitySelector">
+        <button class="quality-option" data-layer="0" id="qOpt360" title="360p">360p</button>
+        <button class="quality-option" data-layer="1" id="qOpt720" title="720p">720p</button>
+        <button class="quality-option" data-layer="2" id="qOpt1080" title="1080p">1080p</button>
+        <button class="quality-option active" data-layer="-1" id="qOptAuto" title="Auto quality">Auto</button>
+      </div>
+
+      <div class="vol-wrap">
+        <button class="control-btn" id="btnMute" title="Toggle mute (M)"></button>
+        <input type="range" class="volume-slider" id="volumeSlider" min="0" max="100" value="100">
+      </div>
+      <button class="control-btn" id="btnFullscreen" title="Fullscreen (F)"></button>
+      <button class="control-btn danger" id="btnLeave" title="Leave session"></button>
+    </div>
+  </div>
+
+  <!-- ═══ STATE: Ended ═══ -->
+  <div id="stateEndedViewer" style="display:none;">
+    <div class="page">
+      <div class="main">
+        <div class="container">
+          <div class="section ended-center fade-in">
+            <div class="ended-icon-wrap">
+              <span class="icon icon-lg"><svg viewBox="0 0 24 24"><path d="M2 16.1A5 5 0 0 1 5.9 20M2 12.05A9 9 0 0 1 9.95 20M2 8V6a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2h-6"/><line x1="2" y1="20" x2="2.01" y2="20"/></svg></span>
+            </div>
+            <h2>Host ended the session</h2>
+            <p class="subtitle" style="margin-top:6px;">The stream has been stopped by the host.</p>
+            <button id="btnBackToJoin" class="btn btn-primary" style="width:100%; margin-top:20px;">
+              Join Another Session
+            </button>
+            <a href="/" class="btn btn-secondary" style="width:100%; margin-top:8px; text-decoration:none;">
+              Back to Home
+            </a>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div class="toast-container" id="toasts"></div>
+
+<script>
+(() => {
+  // ─── State ──────────────────────────────────────────────
+  let socket = null;
+  let device = null;
+  let recvTransport = null;
+  let sessionId = null;
+  let overlayTimeout = null;
+  let isFullscreen = false;
+  let isTVMode = false;
+  let isMuted = false;
+  let autoQuality = true;
+  let currentLayer = 2;
+  let videoConsumerId = null;
+  let networkQuality = 'good';
+
+  const $ = id => document.getElementById(id);
+
+  // Set icon content
+  $('btnMute').innerHTML = icon('volumeHigh');
+  $('btnFullscreen').innerHTML = icon('maximize');
+  $('btnLeave').innerHTML = icon('x');
+
+  // ─── TV Mode Detection ─────────────────────────────────
+  function detectTV() {
+    const ua = navigator.userAgent;
+    if (/TV|SmartTV|Tizen|WebOS|BRAVIA|AndroidTV/i.test(ua)) {
+      document.body.classList.add('tv-mode');
+      isTVMode = true;
+    }
+  }
+  detectTV();
+
+  // ─── Helpers ────────────────────────────────────────────
+  function showState(state) {
+    $('stateJoin').style.display = state === 'join' ? '' : 'none';
+    $('stateWaiting').style.display = state === 'waiting' ? '' : 'none';
+    $('stateWatching').style.display = state === 'watching' ? '' : 'none';
+    $('stateEndedViewer').style.display = state === 'ended' ? '' : 'none';
+  }
+
+  function toast(msg, type = '') {
+    const t = document.createElement('div');
+    t.className = 'toast ' + type;
+    t.textContent = msg;
+    $('toasts').appendChild(t);
+    setTimeout(() => { t.style.opacity = '0'; setTimeout(() => t.remove(), 300); }, 3000);
+  }
+
+  function emitAsync(event, data) {
+    return new Promise((resolve, reject) => {
+      socket.emit(event, data, (response) => {
+        if (response) resolve(response);
+        else reject(new Error('No response'));
+      });
+      setTimeout(() => reject(new Error('Timeout')), 10000);
+    });
+  }
+
+  // ─── Auto-fill from URL ────────────────────────────────
+  const urlParams = new URLSearchParams(window.location.search);
+  const prefilledId = urlParams.get('s');
+  if (prefilledId) {
+    $('inputSessionId').value = prefilledId.toUpperCase();
+  }
+
+  const savedName = sessionStorage.getItem('streamdrop_name');
+  if (savedName) $('inputName').value = savedName;
+
+  $('inputSessionId').addEventListener('input', (e) => {
+    e.target.value = e.target.value.toUpperCase().replace(/[^A-Z0-9]/g, '');
+  });
+
+  // ─── Validation ────────────────────────────────────────
+  function validateJoinForm() {
+    const sid = $('inputSessionId').value.trim();
+    const name = $('inputName').value.trim();
+    $('joinError').textContent = '';
+    $('nameError').textContent = '';
+
+    if (sid.length !== 6) {
+      $('joinError').textContent = 'Please enter a 6-character session code.';
+      $('inputSessionId').focus();
+      return false;
+    }
+    if (!name) {
+      $('nameError').textContent = 'Please enter your name.';
+      $('inputName').focus();
+      return false;
+    }
+    if (name.length < 2) {
+      $('nameError').textContent = 'Name must be at least 2 characters.';
+      $('inputName').focus();
+      return false;
+    }
+    return true;
+  }
+
+  $('inputName').addEventListener('input', () => {
+    if ($('inputName').value.trim().length >= 2) $('nameError').textContent = '';
+  });
+
+  // ─── Join Session ──────────────────────────────────────
+  async function joinSession() {
+    if (!validateJoinForm()) return;
+
+    const sid = $('inputSessionId').value.trim().toUpperCase();
+    const name = $('inputName').value.trim();
+    sessionStorage.setItem('streamdrop_name', name);
+
+    $('btnJoin').disabled = true;
+    $('btnJoin').innerHTML = '<span class="spinner"></span> Joining...';
+
+    try {
+      socket = io(window.location.origin, { transports: ['websocket', 'polling'] });
+      await new Promise((res, rej) => {
+        socket.on('connect', res);
+        socket.on('connect_error', rej);
+        if (socket.connected) res();
+        setTimeout(() => rej(new Error('Connection timeout')), 5000);
+      });
+
+      const result = await emitAsync('viewer:join-session', { sessionId: sid, displayName: name });
+      if (!result.success) throw new Error(result.error || 'Session not found');
+
+      sessionId = result.sessionId;
+      $('waitSessionId').textContent = sessionId;
+      $('watchSessionChip').textContent = sessionId;
+      $('waitHostName').textContent = result.hostName || 'Host';
+
+      registerViewerEvents();
+
+      if (result.hasVideo) {
+        await startConsuming(result.routerRtpCapabilities);
+      } else {
+        showState('waiting');
+      }
+
+    } catch (err) {
+      $('joinError').textContent = err.message === 'Session not found'
+        ? 'Session not found. Check the code and try again.'
+        : 'Failed to join: ' + err.message;
+      $('btnJoin').disabled = false;
+      $('btnJoin').innerHTML = 'Join Session';
+      if (socket) { socket.disconnect(); socket = null; }
+    }
+  }
+
+  function registerViewerEvents() {
+    socket.on('session:host-stopped', () => {
+      showState('ended');
+      cleanup();
+    });
+
+    socket.on('session:new-producer', async ({ producerId, kind }) => {
+      if (kind === 'video') {
+        const capResult = await emitAsync('viewer:join-session', {
+          sessionId, displayName: $('inputName').value.trim() || 'Viewer'
+        });
+        if (capResult.success) {
+          await startConsuming(capResult.routerRtpCapabilities);
+        }
+      }
+    });
+
+    socket.on('session:quality-changed', ({ layer, resolution, fps }) => {
+      updateQualityBadge(resolution, fps, layer);
+      currentLayer = layer;
+      updateNetworkQuality(layer);
+    });
+
+    socket.on('session:viewer-joined', ({ count }) => {
+      $('watchViewerCount').textContent = count;
+    });
+
+    socket.on('session:viewer-left', ({ count }) => {
+      $('watchViewerCount').textContent = count;
+    });
+  }
+
+  // ─── Start Consuming ──────────────────────────────────
+  async function startConsuming(rtpCapabilities) {
+    try {
+      device = new mediasoupClient.Device();
+      await device.load({ routerRtpCapabilities: rtpCapabilities });
+
+      const tResult = await emitAsync('viewer:create-transport', { sessionId });
+      if (!tResult.success) throw new Error(tResult.error);
+
+      recvTransport = device.createRecvTransport(tResult.params);
+
+      recvTransport.on('connect', async ({ dtlsParameters }, callback, errback) => {
+        try {
+          const r = await emitAsync('viewer:connect-transport', { transportId: recvTransport.id, dtlsParameters });
+          if (!r.success) throw new Error(r.error);
+          callback();
+        } catch (e) { errback(e); }
+      });
+
+      const cResult = await emitAsync('viewer:consume', { sessionId, rtpCapabilities: device.rtpCapabilities });
+      if (!cResult.success) throw new Error(cResult.error);
+
+      const stream = new MediaStream();
+
+      for (const consumerData of cResult.consumers) {
+        const consumer = await recvTransport.consume({
+          id: consumerData.consumerId,
+          producerId: consumerData.producerId,
+          kind: consumerData.kind,
+          rtpParameters: consumerData.rtpParameters,
+        });
+
+        stream.addTrack(consumer.track);
+        if (consumerData.kind === 'video') videoConsumerId = consumerData.consumerId;
+
+        await emitAsync('viewer:resume-consumer', { consumerId: consumerData.consumerId });
+      }
+
+      // Smooth fade-in
+      const video = $('watchVideo');
+      video.style.opacity = '0';
+      video.srcObject = stream;
+      await video.play().catch(() => {});
+      requestAnimationFrame(() => { video.style.opacity = '1'; });
+
+      showState('watching');
+      setupOverlayAutoHide();
+
+      if (isTVMode) enterFullscreen();
+
+      toast('Stream connected!', 'success');
+
+    } catch (err) {
+      toast('Failed to receive stream: ' + err.message, 'error');
+      console.error('[Receiver] Consume error:', err);
+    }
+  }
+
+  // ─── Quality Control ──────────────────────────────────
+  function updateQualityBadge(resolution, fps, layer) {
+    const badge = $('qualityBadge');
+    let cls = 'high';
+    if (layer === 1) cls = 'medium';
+    else if (layer === 0) cls = 'low';
+    badge.className = 'quality-badge ' + cls;
+    badge.innerHTML = `${icon('signal', 'icon-sm')} ${resolution} ${fps}fps`;
+  }
+
+  function updateNetworkQuality(layer) {
+    if (layer >= 2) networkQuality = 'good';
+    else if (layer === 1) networkQuality = 'fair';
+    else networkQuality = 'poor';
+
+    $('qOpt1080').disabled = networkQuality === 'poor';
+    $('qOpt720').disabled = false;
+    $('qOpt360').disabled = false;
+  }
+
+  function setQualityLayer(layer) {
+    if (!videoConsumerId || !socket) return;
+    autoQuality = (layer === -1);
+
+    document.querySelectorAll('.quality-option').forEach(b => b.classList.remove('active'));
+    if (layer === -1) $('qOptAuto').classList.add('active');
+    else if (layer === 0) $('qOpt360').classList.add('active');
+    else if (layer === 1) $('qOpt720').classList.add('active');
+    else if (layer === 2) $('qOpt1080').classList.add('active');
+
+    if (!autoQuality) {
+      socket.emit('viewer:layer-preference', { consumerId: videoConsumerId, spatialLayer: layer, temporalLayer: 2 });
+    }
+  }
+
+  document.querySelectorAll('.quality-option').forEach(btn => {
+    btn.addEventListener('click', () => {
+      if (btn.disabled) return;
+      setQualityLayer(parseInt(btn.dataset.layer));
+    });
+  });
+
+  // ─── Overlay Auto-Hide ─────────────────────────────────
+  function setupOverlayAutoHide() {
+    const top = $('topOverlay');
+    const bottom = $('bottomOverlay');
+
+    function showOverlay() {
+      top.classList.remove('hidden');
+      bottom.classList.remove('hidden');
+      clearTimeout(overlayTimeout);
+      overlayTimeout = setTimeout(() => {
+        top.classList.add('hidden');
+        bottom.classList.add('hidden');
+      }, 3500);
+    }
+
+    document.addEventListener('mousemove', showOverlay);
+    document.addEventListener('touchstart', showOverlay);
+    document.addEventListener('keydown', showOverlay);
+    showOverlay();
+  }
+
+  // ─── Fullscreen ────────────────────────────────────────
+  function enterFullscreen() {
+    const el = document.documentElement;
+    if (el.requestFullscreen) el.requestFullscreen();
+    else if (el.webkitRequestFullscreen) el.webkitRequestFullscreen();
+    isFullscreen = true;
+    $('btnFullscreen').innerHTML = icon('minimize');
+  }
+
+  function exitFullscreen() {
+    if (document.exitFullscreen) document.exitFullscreen();
+    else if (document.webkitExitFullscreen) document.webkitExitFullscreen();
+    isFullscreen = false;
+    $('btnFullscreen').innerHTML = icon('maximize');
+  }
+
+  function toggleFullscreen() {
+    if (document.fullscreenElement) exitFullscreen();
+    else enterFullscreen();
+  }
+
+  document.addEventListener('fullscreenchange', () => {
+    isFullscreen = !!document.fullscreenElement;
+    $('btnFullscreen').innerHTML = isFullscreen ? icon('minimize') : icon('maximize');
+  });
+
+  // ─── Volume ────────────────────────────────────────────
+  $('volumeSlider').addEventListener('input', (e) => {
+    const vol = e.target.value / 100;
+    $('watchVideo').volume = vol;
+    isMuted = vol === 0;
+    $('btnMute').innerHTML = isMuted ? icon('volumeMute') : icon('volumeHigh');
+  });
+
+  $('btnMute').addEventListener('click', () => {
+    isMuted = !isMuted;
+    $('watchVideo').muted = isMuted;
+    $('btnMute').innerHTML = isMuted ? icon('volumeMute') : icon('volumeHigh');
+    if (isMuted) { $('volumeSlider').value = 0; }
+    else { $('volumeSlider').value = 100; $('watchVideo').volume = 1; }
+  });
+
+  // ─── Leave / Cleanup ──────────────────────────────────
+  function leaveSession() {
+    if (socket && sessionId) socket.emit('viewer:leave-session', { sessionId });
+    cleanup();
+    showState('join');
+    $('btnJoin').disabled = false;
+    $('btnJoin').innerHTML = 'Join Session';
+  }
+
+  function cleanup() {
+    if (recvTransport) { try { recvTransport.close(); } catch(e) {} recvTransport = null; }
+    if (socket) { socket.disconnect(); socket = null; }
+    device = null;
+    videoConsumerId = null;
+    const video = $('watchVideo');
+    if (video.srcObject) { video.srcObject.getTracks().forEach(t => t.stop()); video.srcObject = null; }
+    if (isFullscreen) exitFullscreen();
+  }
+
+  // ─── Event Listeners ──────────────────────────────────
+  $('btnJoin').addEventListener('click', joinSession);
+  $('btnFullscreen').addEventListener('click', toggleFullscreen);
+  $('btnLeave').addEventListener('click', leaveSession);
+  $('btnBackToJoin').addEventListener('click', () => {
+    showState('join');
+    $('btnJoin').disabled = false;
+    $('btnJoin').innerHTML = 'Join Session';
+  });
+
+  $('inputSessionId').addEventListener('keydown', (e) => {
+    if (e.key === 'Enter') $('inputName').focus();
+  });
+  $('inputName').addEventListener('keydown', (e) => {
+    if (e.key === 'Enter') joinSession();
+  });
+
+  // Keyboard shortcuts
+  document.addEventListener('keydown', (e) => {
+    if ($('stateWatching').style.display === 'none') return;
+    if (e.key === 'f' || e.key === 'F') toggleFullscreen();
+    if (e.key === 'm' || e.key === 'M') $('btnMute').click();
+    if (e.key === 'Escape') { if (isFullscreen) exitFullscreen(); else leaveSession(); }
+    if (e.key === '1') setQualityLayer(0);
+    if (e.key === '2') setQualityLayer(1);
+    if (e.key === '3') setQualityLayer(2);
+    if (e.key === '0') setQualityLayer(-1);
+  });
+
+  updateQualityBadge('1080p', 60, 2);
+})();
+</script>
+</body>
+</html>

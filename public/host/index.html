@@ -1,0 +1,585 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="description" content="StreamDrop — Share your screen instantly with anyone. No downloads required.">
+  <title>StreamDrop — Host</title>
+  <link rel="stylesheet" href="/shared/streamdrop.css">
+  <script src="https://cdn.socket.io/4.7.5/socket.io.min.js"></script>
+  <script src="/shared/mediasoup-client.js"></script>
+  <script src="/shared/icons.js"></script>
+  <style>
+    .page { min-height: 100vh; display: flex; flex-direction: column; }
+    .main { flex: 1; display: flex; align-items: center; justify-content: center; padding: 40px 0; }
+    .section { width: 100%; max-width: 520px; margin: 0 auto; }
+
+    /* Hero area */
+    .hero { text-align: center; margin-bottom: 32px; }
+    .hero h1 { font-size: 2.2rem; line-height: 1.15; }
+    .hero .subtitle { margin-top: 10px; max-width: 400px; margin-left: auto; margin-right: auto; }
+
+    /* Session panel */
+    .session-panel { text-align: center; }
+    .session-code-wrap { position: relative; cursor: pointer; margin-bottom: 12px; }
+    .copy-toast { position: absolute; top: -22px; right: 8px; font-size: 0.7rem; color: var(--green); opacity: 0; transition: opacity 0.2s; pointer-events: none; }
+    .copy-toast.show { opacity: 1; }
+
+    .share-url { font-size: 0.72rem; color: var(--text3); word-break: break-all; background: var(--bg); border: 1px solid var(--border); padding: 8px 12px; border-radius: var(--radius-sm); font-family: var(--font-mono); display: flex; align-items: center; gap: 6px; justify-content: center; cursor: pointer; transition: border-color var(--transition); }
+    .share-url:hover { border-color: var(--accent); }
+
+    .qr-wrap { margin: 20px 0; display: flex; flex-direction: column; align-items: center; gap: 6px; }
+    .qr-wrap img { border-radius: var(--radius); border: 1px solid var(--border); background: #fff; padding: 6px; }
+    .qr-label { font-size: 0.7rem; color: var(--text3); }
+
+    .divider { height: 1px; background: var(--border); margin: 20px 0; }
+
+    .share-controls { margin-top: 16px; }
+    .toggle-row { display: flex; align-items: center; gap: 10px; margin-bottom: 10px; font-size: 0.85rem; color: var(--text2); cursor: pointer; }
+    .audio-hint { font-size: 0.68rem; color: var(--text3); margin-bottom: 14px; }
+
+    .preview-area { margin-top: 16px; border-radius: var(--radius); overflow: hidden; }
+
+    .controls-row { display: flex; gap: 8px; margin-top: 14px; }
+
+    /* Viewer list */
+    .viewers-section { margin-top: 20px; }
+    .viewers-heading { font-size: 0.72rem; color: var(--text3); text-transform: uppercase; letter-spacing: 0.06em; font-weight: 600; margin-bottom: 8px; }
+
+    /* Ended summary */
+    .ended-panel { text-align: center; }
+    .ended-icon { width: 56px; height: 56px; border-radius: 14px; background: var(--green-subtle); color: var(--green); display: flex; align-items: center; justify-content: center; margin: 0 auto 16px; }
+    .stats-row { display: flex; gap: 24px; justify-content: center; margin: 24px 0; }
+    .stat-block { text-align: center; }
+    .stat-val { font-size: 2rem; font-weight: 700; color: var(--accent); }
+    .stat-lbl { font-size: 0.75rem; color: var(--text2); margin-top: 2px; }
+
+    /* Validation */
+    .field-error { font-size: 0.75rem; color: var(--red); margin-top: 4px; min-height: 1em; }
+  </style>
+</head>
+<body>
+  <div class="page">
+    <!-- Header -->
+    <div class="container">
+      <header class="app-header">
+        <div class="logo">
+          <div class="logo-mark"><span class="icon"><svg viewBox="0 0 24 24"><path d="M2 16.1A5 5 0 0 1 5.9 20M2 12.05A9 9 0 0 1 9.95 20M2 8V6a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2h-6"/><line x1="2" y1="20" x2="2.01" y2="20"/></svg></span></div>
+          <span class="logo-text">StreamDrop</span>
+        </div>
+        <div id="headerStatus"></div>
+      </header>
+    </div>
+
+    <div class="main">
+      <div class="container">
+        <!-- ═══ STATE: Landing ═══ -->
+        <div id="stateLanding" class="section fade-in">
+          <div class="hero">
+            <h1>Share Your Screen<br>Instantly</h1>
+            <p class="subtitle">Stream your screen to anyone on your network — smooth, adaptive, real-time. No app needed for viewers.</p>
+          </div>
+
+          <div class="card">
+            <div class="input-group" style="margin-bottom:16px;">
+              <label class="input-label" for="hostName">Your Name</label>
+              <input id="hostName" class="input-field" type="text" placeholder="Enter your display name" maxlength="30" autocomplete="off">
+              <div class="field-error" id="nameError"></div>
+            </div>
+            <button id="btnCreateSession" class="btn btn-primary btn-lg" style="width:100%;">
+              Start New Session
+            </button>
+          </div>
+
+          <div class="steps" style="margin-top:24px;">
+            <div class="step-card">
+              <div class="step-icon"><span class="icon icon-lg"><svg viewBox="0 0 24 24"><rect x="2" y="3" width="20" height="14" rx="2" ry="2"/><line x1="8" y1="21" x2="16" y2="21"/><line x1="12" y1="17" x2="12" y2="21"/></svg></span></div>
+              <div class="step-title">1. Create</div>
+              <div class="step-desc">Start a session and get a unique code</div>
+            </div>
+            <div class="step-card">
+              <div class="step-icon"><span class="icon icon-lg"><svg viewBox="0 0 24 24"><path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71"/><path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"/></svg></span></div>
+              <div class="step-title">2. Share</div>
+              <div class="step-desc">Send the code or QR to viewers</div>
+            </div>
+            <div class="step-card">
+              <div class="step-icon"><span class="icon icon-lg"><svg viewBox="0 0 24 24"><polygon points="5 3 19 12 5 21 5 3"/></svg></span></div>
+              <div class="step-title">3. Stream</div>
+              <div class="step-desc">They watch in real-time fullscreen</div>
+            </div>
+          </div>
+        </div>
+
+        <!-- ═══ STATE: Session Active ═══ -->
+        <div id="stateActive" class="section fade-in" style="display:none;">
+          <div class="session-panel">
+            <p class="input-label" style="margin-bottom:6px;">Session Code</p>
+            <div id="sessionCodeWrap" class="session-id session-code-wrap" title="Click to copy code">
+              <span id="sessionIdText">------</span>
+              <span class="copy-toast" id="copyToast">Copied!</span>
+            </div>
+
+            <div class="share-url" id="shareUrl" title="Click to copy link">
+              <span class="icon icon-sm"><svg viewBox="0 0 24 24"><path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71"/><path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"/></svg></span>
+              <span id="joinLinkText"></span>
+            </div>
+
+            <div class="qr-wrap">
+              <img id="qrImage" width="150" height="150" alt="QR Code" style="display:none;">
+              <span class="qr-label">Scan to join on mobile</span>
+            </div>
+          </div>
+
+          <div class="info-grid">
+            <div class="info-card">
+              <div class="label">Viewers</div>
+              <div class="value">
+                <span class="status-dot green"></span>
+                <span id="viewerCount">0</span> watching
+              </div>
+            </div>
+            <div class="info-card">
+              <div class="label">Status</div>
+              <div class="value">
+                <span id="connDot" class="status-dot green"></span>
+                <span id="connLabel">Connected</span>
+              </div>
+            </div>
+          </div>
+
+          <div class="divider"></div>
+
+          <!-- Pre-share controls -->
+          <div id="preShareControls" class="share-controls">
+            <div class="toggle-row" id="audioToggleRow">
+              <div id="audioToggle" class="toggle-track active"></div>
+              <span>Share system audio</span>
+            </div>
+            <p class="audio-hint">System audio requires Chrome or Edge. Not supported in Firefox.</p>
+            <button id="btnShareScreen" class="btn btn-primary btn-lg" style="width:100%;">
+              Share Screen
+            </button>
+          </div>
+
+          <!-- Post-share controls -->
+          <div id="postShareControls" style="display:none;">
+            <div class="preview-area">
+              <video id="previewVideo" class="preview-video" autoplay muted playsinline></video>
+            </div>
+            <div class="controls-row">
+              <button id="btnStopSharing" class="btn btn-danger" style="flex:1;">Stop Sharing</button>
+            </div>
+          </div>
+
+          <div class="viewers-section">
+            <div class="viewers-heading">Connected Viewers</div>
+            <div id="viewerList" class="viewer-list">
+              <div class="viewer-item" style="color:var(--text3); justify-content:center;">No viewers yet</div>
+            </div>
+          </div>
+        </div>
+
+        <!-- ═══ STATE: Ended ═══ -->
+        <div id="stateEnded" class="section fade-in" style="display:none;">
+          <div class="ended-panel">
+            <div class="ended-icon">
+              <span class="icon icon-lg"><svg viewBox="0 0 24 24"><polyline points="20 6 9 17 4 12"/></svg></span>
+            </div>
+            <h2>Session Ended</h2>
+            <p class="subtitle" style="margin-top:6px;">Your stream has been stopped successfully.</p>
+
+            <div class="stats-row">
+              <div class="stat-block">
+                <div class="stat-val" id="summaryDuration">0:00</div>
+                <div class="stat-lbl">Duration</div>
+              </div>
+              <div class="stat-block">
+                <div class="stat-val" id="summaryPeak">0</div>
+                <div class="stat-lbl">Peak Viewers</div>
+              </div>
+            </div>
+
+            <button id="btnNewSession" class="btn btn-primary btn-lg" style="width:100%;">
+              Start New Session
+            </button>
+            <a href="/" class="btn btn-secondary" style="width:100%; margin-top:8px; text-decoration:none;">
+              Back to Home
+            </a>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <div class="toast-container" id="toasts"></div>
+  </div>
+
+<script>
+(() => {
+  // ─── State ──────────────────────────────────────────────
+  let socket = null;
+  let device = null;
+  let sendTransport = null;
+  let videoProducer = null;
+  let audioProducer = null;
+  let localStream = null;
+  let sessionId = null;
+  let sessionStartTime = null;
+  let peakViewers = 0;
+  let viewers = [];
+  let publicAppOrigin = '';
+  let includeAudio = true;
+
+  const $ = id => document.getElementById(id);
+  const stateLanding = $('stateLanding');
+  const stateActive = $('stateActive');
+  const stateEnded = $('stateEnded');
+
+  // ─── Audio Toggle ────────────────────────────────────────
+  const audioToggle = $('audioToggle');
+  audioToggle.addEventListener('click', () => {
+    includeAudio = !includeAudio;
+    audioToggle.classList.toggle('active', includeAudio);
+  });
+
+  // ─── Helpers ────────────────────────────────────────────
+  function showState(state) {
+    stateLanding.style.display = state === 'landing' ? '' : 'none';
+    stateActive.style.display = state === 'active' ? '' : 'none';
+    stateEnded.style.display = state === 'ended' ? '' : 'none';
+  }
+
+  function toast(msg, type = '') {
+    const t = document.createElement('div');
+    t.className = 'toast ' + type;
+    t.textContent = msg;
+    $('toasts').appendChild(t);
+    setTimeout(() => { t.style.opacity = '0'; setTimeout(() => t.remove(), 300); }, 3000);
+  }
+
+  function formatDuration(seconds) {
+    const m = Math.floor(seconds / 60);
+    const s = seconds % 60;
+    return `${m}:${String(s).padStart(2, '0')}`;
+  }
+
+  function pickVideoCodec(dev) {
+    const codecs = dev?.rtpCapabilities?.codecs || [];
+    return codecs.find(c => c.mimeType?.toLowerCase() === 'video/vp8')
+      || codecs.find(c => c.mimeType?.toLowerCase() === 'video/h264')
+      || codecs.find(c => c.mimeType?.toLowerCase() === 'video/vp9')
+      || null;
+  }
+
+  function getShareOrigin() {
+    return publicAppOrigin || window.location.origin;
+  }
+
+  async function loadRuntimeConfig() {
+    try {
+      const res = await fetch('/api/config');
+      const data = await res.json();
+      publicAppOrigin = (data.publicAppOrigin || '').trim().replace(/\/$/, '');
+    } catch (err) {
+      publicAppOrigin = '';
+    }
+  }
+
+  // ─── Input Validation ──────────────────────────────────
+  function validateName() {
+    const name = $('hostName').value.trim();
+    if (!name) {
+      $('nameError').textContent = 'Please enter your name.';
+      $('hostName').focus();
+      return false;
+    }
+    if (name.length < 2) {
+      $('nameError').textContent = 'Name must be at least 2 characters.';
+      $('hostName').focus();
+      return false;
+    }
+    $('nameError').textContent = '';
+    return true;
+  }
+
+  $('hostName').addEventListener('input', () => {
+    if ($('hostName').value.trim().length >= 2) $('nameError').textContent = '';
+  });
+
+  // ─── Socket.io Connection ──────────────────────────────
+  function connectSocket() {
+    socket = io(window.location.origin, { transports: ['websocket', 'polling'] });
+    socket.on('connect', () => {
+      $('headerStatus').innerHTML = '<span class="status-dot green"></span>';
+    });
+    socket.on('disconnect', () => {
+      $('headerStatus').innerHTML = '<span class="status-dot red"></span>';
+    });
+
+    socket.on('session:viewer-joined', ({ name, count }) => {
+      toast(`${name} joined`);
+      updateViewerCount(count);
+      addViewerToList(name);
+    });
+
+    socket.on('session:viewer-left', ({ name, count }) => {
+      toast(`${name} left`);
+      updateViewerCount(count);
+      removeViewerFromList(name);
+    });
+  }
+
+  function updateViewerCount(count) {
+    $('viewerCount').textContent = count;
+    if (count > peakViewers) peakViewers = count;
+  }
+
+  function addViewerToList(name) {
+    viewers.push({ name, time: new Date() });
+    renderViewerList();
+  }
+
+  function removeViewerFromList(name) {
+    const idx = viewers.findIndex(v => v.name === name);
+    if (idx !== -1) viewers.splice(idx, 1);
+    renderViewerList();
+  }
+
+  function renderViewerList() {
+    const el = $('viewerList');
+    if (viewers.length === 0) {
+      el.innerHTML = '<div class="viewer-item" style="color:var(--text3);justify-content:center;">No viewers yet</div>';
+      return;
+    }
+    el.innerHTML = viewers.map(v => `
+      <div class="viewer-item">
+        <span class="viewer-name">${icon('user', 'icon-sm')} ${v.name}</span>
+        <span class="viewer-time">${v.time.toLocaleTimeString()}</span>
+      </div>
+    `).join('');
+  }
+
+  // ─── Create Session ────────────────────────────────────
+  async function createSession() {
+    if (!validateName()) return;
+
+    const displayName = $('hostName').value.trim();
+    $('btnCreateSession').disabled = true;
+    $('btnCreateSession').innerHTML = '<span class="spinner"></span> Creating...';
+
+    try {
+      if (!publicAppOrigin) await loadRuntimeConfig();
+
+      connectSocket();
+      await new Promise((res, rej) => {
+        socket.on('connect', res);
+        socket.on('connect_error', rej);
+        if (socket.connected) res();
+        setTimeout(() => rej(new Error('Connection timeout')), 5000);
+      });
+
+      const result = await emitAsync('host:create-session', { displayName });
+      if (!result.success) throw new Error(result.error);
+
+      sessionId = result.sessionId;
+      sessionStartTime = Date.now();
+      peakViewers = 0;
+      viewers = [];
+
+      $('sessionIdText').textContent = sessionId;
+      const origin = getShareOrigin();
+      const joinUrl = `${origin}/receiver/?s=${sessionId}`;
+      $('joinLinkText').textContent = joinUrl;
+
+      // QR Code via API (reliable, no JS library needed)
+      // Standard black-on-white is required; inverted QRs fail to scan on many barcode readers.
+      const qrImg = $('qrImage');
+      qrImg.src = `https://api.qrserver.com/v1/create-qr-code/?size=160x160&data=${encodeURIComponent(joinUrl)}`;
+      qrImg.style.display = '';
+      qrImg.onerror = () => { qrImg.style.display = 'none'; };
+
+      showState('active');
+      toast('Session created!', 'success');
+    } catch (err) {
+      toast('Failed to create session: ' + err.message, 'error');
+      $('btnCreateSession').disabled = false;
+      $('btnCreateSession').innerHTML = 'Start New Session';
+    }
+  }
+
+  // ─── Copy Handlers ─────────────────────────────────────
+  $('sessionCodeWrap').addEventListener('click', () => {
+    navigator.clipboard.writeText(sessionId).then(() => {
+      const t = $('copyToast');
+      t.classList.add('show');
+      setTimeout(() => t.classList.remove('show'), 1500);
+    });
+  });
+
+  $('shareUrl').addEventListener('click', () => {
+    const url = $('joinLinkText').textContent;
+    navigator.clipboard.writeText(url).then(() => toast('Link copied!', 'success'));
+  });
+
+  // ─── Share Screen ──────────────────────────────────────
+  async function shareScreen() {
+    $('btnShareScreen').disabled = true;
+    $('btnShareScreen').innerHTML = '<span class="spinner"></span> Starting...';
+
+    try {
+      if (!navigator.mediaDevices || !navigator.mediaDevices.getDisplayMedia) {
+        throw new Error('Screen sharing is unavailable. Open the host page on localhost or use HTTPS.');
+      }
+
+      const constraints = {
+        video: {
+          width: { ideal: 1920 },
+          height: { ideal: 1080 },
+          frameRate: { ideal: 60 },
+          displaySurface: 'monitor',
+        },
+        audio: includeAudio,
+      };
+
+      localStream = await navigator.mediaDevices.getDisplayMedia(constraints);
+
+      const videoTrack = localStream.getVideoTracks()[0];
+      if (videoTrack) {
+        try { videoTrack.contentHint = 'motion'; } catch(e) {}
+      }
+
+      $('previewVideo').srcObject = localStream;
+
+      const capResult = await emitAsync('host:get-rtp-capabilities', {});
+      if (!capResult.success) throw new Error(capResult.error);
+
+      device = new mediasoupClient.Device();
+      await device.load({ routerRtpCapabilities: capResult.rtpCapabilities });
+
+      const tResult = await emitAsync('host:create-transport', { producing: true });
+      if (!tResult.success) throw new Error(tResult.error);
+
+      sendTransport = device.createSendTransport(tResult.params);
+
+      sendTransport.on('connect', async ({ dtlsParameters }, callback, errback) => {
+        try {
+          const r = await emitAsync('host:connect-transport', { transportId: sendTransport.id, dtlsParameters });
+          if (!r.success) throw new Error(r.error);
+          callback();
+        } catch (e) { errback(e); }
+      });
+
+      sendTransport.on('produce', async ({ kind, rtpParameters, appData }, callback, errback) => {
+        try {
+          const r = await emitAsync('host:produce', { transportId: sendTransport.id, kind, rtpParameters, appData });
+          if (!r.success) throw new Error(r.error);
+          callback({ id: r.producerId });
+        } catch (e) { errback(e); }
+      });
+
+      const preferredVideoCodec = pickVideoCodec(device);
+      videoProducer = await sendTransport.produce({
+        track: videoTrack,
+        encodings: [
+          { rid: 'r0', maxBitrate: 500000,  maxFramerate: 30, scalabilityMode: 'L1T3' },
+          { rid: 'r1', maxBitrate: 2000000, maxFramerate: 60, scalabilityMode: 'L1T3' },
+          { rid: 'r2', maxBitrate: 5000000, maxFramerate: 60, scalabilityMode: 'L1T3' },
+        ],
+        codec: preferredVideoCodec || undefined,
+        codecOptions: { videoGoogleStartBitrate: 1500 },
+        appData: { source: 'screen' },
+      });
+
+      const audioTracks = localStream.getAudioTracks();
+      if (audioTracks.length > 0) {
+        audioProducer = await sendTransport.produce({
+          track: audioTracks[0],
+          appData: { source: 'screen-audio' },
+        });
+      }
+
+      videoTrack.addEventListener('ended', () => stopSharing());
+
+      $('preShareControls').style.display = 'none';
+      $('postShareControls').style.display = '';
+      toast('Screen sharing started!', 'success');
+
+    } catch (err) {
+      if (err.name === 'NotAllowedError') {
+        toast('Screen sharing permission denied.', 'error');
+      } else if (err.name === 'NotFoundError') {
+        toast('No screen source selected.', 'error');
+      } else {
+        toast('Failed to share screen: ' + err.message, 'error');
+      }
+      $('btnShareScreen').disabled = false;
+      $('btnShareScreen').innerHTML = 'Share Screen';
+    }
+  }
+
+  // ─── Stop Sharing ──────────────────────────────────────
+  async function stopSharing() {
+    try {
+      if (localStream) { localStream.getTracks().forEach(t => t.stop()); localStream = null; }
+      if (videoProducer) { videoProducer.close(); videoProducer = null; }
+      if (audioProducer) { audioProducer.close(); audioProducer = null; }
+      if (sendTransport) { sendTransport.close(); sendTransport = null; }
+
+      await emitAsync('host:stop-sharing', {});
+      const duration = Math.round((Date.now() - sessionStartTime) / 1000);
+
+      $('summaryDuration').textContent = formatDuration(duration);
+      $('summaryPeak').textContent = peakViewers;
+
+      showState('ended');
+      socket.disconnect();
+    } catch (err) {
+      console.error('[Host] Error stopping:', err);
+      showState('ended');
+    }
+  }
+
+  // ─── Utility ───────────────────────────────────────────
+  function emitAsync(event, data) {
+    return new Promise((resolve, reject) => {
+      socket.emit(event, data, (response) => {
+        if (response) resolve(response);
+        else reject(new Error('No response from server'));
+      });
+      setTimeout(() => reject(new Error('Request timeout')), 10000);
+    });
+  }
+
+  // ─── Event Listeners ──────────────────────────────────
+  $('btnCreateSession').addEventListener('click', createSession);
+  $('btnShareScreen').addEventListener('click', shareScreen);
+  $('btnStopSharing').addEventListener('click', stopSharing);
+  $('btnNewSession').addEventListener('click', () => {
+    showState('landing');
+    $('btnCreateSession').disabled = false;
+    $('btnCreateSession').innerHTML = 'Start New Session';
+  });
+
+  $('hostName').addEventListener('keydown', (e) => {
+    if (e.key === 'Enter') createSession();
+  });
+
+  // ─── Browser Support Check ─────────────────────────────
+  loadRuntimeConfig();
+
+  if (!navigator.mediaDevices || !navigator.mediaDevices.getDisplayMedia) {
+    const secureHint = (!window.isSecureContext && location.hostname !== 'localhost' && location.hostname !== '127.0.0.1')
+      ? 'This page is being opened over plain HTTP on a Wi-Fi IP. Open the host page on <strong>localhost</strong> or serve it over HTTPS.'
+      : 'Please use Chrome, Edge, or Firefox.';
+
+    $('btnCreateSession').disabled = true;
+    stateLanding.insertAdjacentHTML('beforeend', `
+      <div class="error-box" style="margin-top:16px;">
+        Screen sharing is unavailable in this context.<br>
+        ${secureHint}
+      </div>
+    `);
+  }
+})();
+</script>
+</body>
+</html>

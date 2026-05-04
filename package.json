@@ -1,0 +1,29 @@
+{
+  "name": "streamdrop",
+  "version": "1.0.0",
+  "description": "Real-time screen sharing web app using mediasoup SFU architecture",
+  "main": "server.js",
+  "scripts": {
+    "start": "node server.js",
+    "dev": "node server.js"
+  },
+  "keywords": [
+    "screen-sharing",
+    "webrtc",
+    "mediasoup",
+    "sfu",
+    "streaming"
+  ],
+  "author": "",
+  "license": "MIT",
+  "dependencies": {
+    "dotenv": "^16.4.5",
+    "esbuild": "^0.28.0",
+    "express": "^4.18.2",
+    "mediasoup": "^3.14.14",
+    "mediasoup-client": "^3.20.0",
+    "sharp": "^0.34.5",
+    "socket.io": "^4.7.5",
+    "uuid": "^9.0.1"
+  }
+}
