@@ -1,4 +1,4 @@
-# StreamDrop
+# OmniCast
 
 *This project was built with the assistance of AI.*
 
@@ -35,7 +35,7 @@ Real-time screen sharing over your local network. Share your screen from a PC an
 ## Project Structure
 
 ```
-StreamDrop/
+OmniCast/
 ├── server.js                  # Express + Socket.io + mediasoup server
 ├── lib/
 │   ├── mediasoupManager.js    # Worker pool, router, transport, producer, consumer
@@ -45,7 +45,7 @@ StreamDrop/
 │   ├── host/index.html        # Host page (screen sharing UI)
 │   ├── receiver/index.html    # Viewer page (watch stream)
 │   └── shared/
-│       ├── streamdrop.css     # Design system
+│       ├── omnicast.css     # Design system
 │       ├── icons.js           # SVG icon library
 │       └── mediasoup-client.js # Bundled mediasoup-client for browser
 ├── mobile/                    # React Native Android/TV app
@@ -84,7 +84,14 @@ npm install -g windows-build-tools   # if mediasoup compilation fails
 
 ## Quick Start
 
-### 1. Find your Wi-Fi IP
+### 1. Clone the repository
+
+```bash
+git clone https://github.com/Maousunn/OmniCast.git
+cd OmniCast
+```
+
+### 2. Find your Wi-Fi IP
 
 ```powershell
 ipconfig
@@ -92,7 +99,7 @@ ipconfig
 
 Look for your Wi-Fi adapter's **IPv4 Address** (e.g., `192.168.1.23`).
 
-### 2. Configure environment
+### 3. Configure environment
 
 Copy `.env.example` to `.env` and set your IP:
 
@@ -107,14 +114,14 @@ SESSION_TIMEOUT_MS=300000
 
 > **Important:** `MEDIASOUP_ANNOUNCED_IP` must be your actual Wi-Fi IP, not `127.0.0.1`
 
-### 3. Install and start the server
+### 4. Install and start the server
 
 ```bash
 npm install
 npm start
 ```
 
-### 4. Share your screen
+### 5. Share your screen
 
 Open **http://localhost:3000/host/** in Chrome or Edge on your PC.
 
@@ -124,7 +131,7 @@ Open **http://localhost:3000/host/** in Chrome or Edge on your PC.
 
 > Use `localhost` for the host page (required for `getDisplayMedia` secure context).
 
-### 5. Watch from another device
+### 6. Watch from another device
 
 **Web viewer:** Open `http://192.168.1.23:3000/receiver/` on any device on the same Wi-Fi.
 

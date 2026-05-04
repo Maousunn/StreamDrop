@@ -9,7 +9,7 @@ import QRScanScreen from './screens/QRScanScreen';
 const Stack = createStackNavigator();
 
 const linking = {
-  prefixes: ['streamdrop://'],
+  prefixes: ['omnicast://'],
   config: {
     screens: {
       Join: 'join',

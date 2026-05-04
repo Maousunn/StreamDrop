@@ -1,5 +1,5 @@
 /**
- * StreamDrop SVG Icon Library
+ * OmniCast SVG Icon Library
  * All icons are inline SVGs — no emoji, no external fonts.
  */
 const Icons = {

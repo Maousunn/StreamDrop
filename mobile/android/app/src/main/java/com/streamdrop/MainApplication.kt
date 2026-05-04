@@ -1,4 +1,4 @@
-package com.streamdrop
+package com.omnicast
 
 import android.app.Application
 import com.facebook.react.PackageList

@@ -1,5 +1,5 @@
 /**
- * StreamDrop — Real-Time Screen Sharing Server
+ * OmniCast — Real-Time Screen Sharing Server
  * 
  * SFU architecture using mediasoup for WebRTC media routing.
  * Express serves static files, Socket.io handles signaling,
@@ -105,7 +105,7 @@ async function start() {
     httpServer.listen(PORT, '0.0.0.0', () => {
       console.log('');
       console.log('╔══════════════════════════════════════════════════╗');
-      console.log('║              StreamDrop Server                   ║');
+      console.log('║              OmniCast Server                   ║');
       console.log('╠══════════════════════════════════════════════════╣');
       console.log(`║  Server running on http://0.0.0.0:${PORT}          ║`);
       console.log(`║  Host page:     http://localhost:${PORT}/host/      ║`);

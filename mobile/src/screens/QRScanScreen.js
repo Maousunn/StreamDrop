@@ -35,7 +35,7 @@ export default function QRScanScreen({ navigation }) {
             PermissionsAndroid.PERMISSIONS.CAMERA,
             {
               title: 'Camera Permission',
-              message: 'StreamDrop needs access to your camera to scan QR codes.',
+              message: 'OmniCast needs access to your camera to scan QR codes.',
               buttonNeutral: 'Ask Me Later',
               buttonNegative: 'Cancel',
               buttonPositive: 'OK',

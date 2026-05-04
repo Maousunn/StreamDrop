@@ -96,7 +96,7 @@ export default function JoinScreen({ navigation, route }) {
         <View style={styles.logoMark}>
           <Text style={styles.logoMarkText}>S</Text>
         </View>
-        <Text style={styles.logoText}>StreamDrop</Text>
+        <Text style={styles.logoText}>OmniCast</Text>
       </View>
 
       <View style={styles.content}>

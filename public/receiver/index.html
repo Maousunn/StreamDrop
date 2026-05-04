@@ -3,9 +3,9 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <meta name="description" content="StreamDrop — Watch a shared screen in real-time.">
-  <title>StreamDrop — Watch</title>
-  <link rel="stylesheet" href="/shared/streamdrop.css">
+  <meta name="description" content="OmniCast — Watch a shared screen in real-time.">
+  <title>OmniCast — Watch</title>
+  <link rel="stylesheet" href="/shared/omnicast.css">
   <script src="https://cdn.socket.io/4.7.5/socket.io.min.js"></script>
   <script src="/shared/mediasoup-client.js"></script>
   <script src="/shared/icons.js"></script>
@@ -32,7 +32,7 @@
       <header class="app-header">
         <div class="logo">
           <div class="logo-mark"><span class="icon"><svg viewBox="0 0 24 24"><path d="M2 16.1A5 5 0 0 1 5.9 20M2 12.05A9 9 0 0 1 9.95 20M2 8V6a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2h-6"/><line x1="2" y1="20" x2="2.01" y2="20"/></svg></span></div>
-          <span class="logo-text">StreamDrop</span>
+          <span class="logo-text">OmniCast</span>
         </div>
       </header>
     </div>
@@ -90,7 +90,7 @@
       <div class="overlay-left">
         <div class="logo" style="gap:6px;">
           <div class="logo-mark" style="width:26px;height:26px;border-radius:5px;"><span class="icon icon-sm"><svg viewBox="0 0 24 24"><path d="M2 16.1A5 5 0 0 1 5.9 20M2 12.05A9 9 0 0 1 9.95 20M2 8V6a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2h-6"/><line x1="2" y1="20" x2="2.01" y2="20"/></svg></span></div>
-          <span style="font-weight:600;font-size:0.8rem;color:var(--text);">StreamDrop</span>
+          <span style="font-weight:600;font-size:0.8rem;color:var(--text);">OmniCast</span>
         </div>
         <span id="watchSessionChip" class="session-id-chip"></span>
         <span class="viewer-count">
@@ -212,7 +212,7 @@
     $('inputSessionId').value = prefilledId.toUpperCase();
   }
 
-  const savedName = sessionStorage.getItem('streamdrop_name');
+  const savedName = sessionStorage.getItem('omnicast_name');
   if (savedName) $('inputName').value = savedName;
 
   $('inputSessionId').addEventListener('input', (e) => {
@@ -254,7 +254,7 @@
 
     const sid = $('inputSessionId').value.trim().toUpperCase();
     const name = $('inputName').value.trim();
-    sessionStorage.setItem('streamdrop_name', name);
+    sessionStorage.setItem('omnicast_name', name);
 
     $('btnJoin').disabled = true;
     $('btnJoin').innerHTML = '<span class="spinner"></span> Joining...';
