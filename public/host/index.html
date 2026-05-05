@@ -167,8 +167,14 @@
               <video id="previewVideo" class="preview-video" autoplay muted playsinline></video>
             </div>
             <div class="controls-row">
-              <button id="btnStopSharing" class="btn btn-danger" style="flex:1;">Stop Sharing</button>
+              <button id="btnStopSharing" class="btn btn-secondary" style="flex:1;">Stop Sharing</button>
+              <button id="btnEndSession" class="btn btn-danger" style="flex:1;">End Session</button>
             </div>
+          </div>
+
+          <!-- End session (always visible when no share active) -->
+          <div id="endSessionOnly" class="controls-row" style="margin-top:14px;">
+            <button id="btnEndSessionAlt" class="btn btn-danger" style="flex:1;">End Session</button>
           </div>
 
           <div class="viewers-section">
@@ -228,6 +234,7 @@
   let viewers = [];
   let publicAppOrigin = '';
   let includeAudio = true;
+  let hostHeartbeatTimer = null;
 
   const $ = id => document.getElementById(id);
   const stateLanding = $('stateLanding');
@@ -284,6 +291,22 @@
     }
   }
 
+  function stopHeartbeat() {
+    if (hostHeartbeatTimer) {
+      clearInterval(hostHeartbeatTimer);
+      hostHeartbeatTimer = null;
+    }
+  }
+
+  function startHeartbeat() {
+    stopHeartbeat();
+
+    hostHeartbeatTimer = setInterval(() => {
+      if (!socket || !socket.connected || !sessionId) return;
+      socket.emit('host:heartbeat', { sessionId }, () => {});
+    }, 30000);
+  }
+
   // ─── Input Validation ──────────────────────────────────
   function validateName() {
     const name = $('hostName').value.trim();
@@ -310,9 +333,13 @@
     socket = io(window.location.origin, { transports: ['websocket', 'polling'] });
     socket.on('connect', () => {
       $('headerStatus').innerHTML = '<span class="status-dot green"></span>';
+      $('connDot').className = 'status-dot green';
+      $('connLabel').textContent = 'Connected';
     });
     socket.on('disconnect', () => {
       $('headerStatus').innerHTML = '<span class="status-dot red"></span>';
+      $('connDot').className = 'status-dot red';
+      $('connLabel').textContent = 'Disconnected';
     });
 
     socket.on('session:viewer-joined', ({ name, count }) => {
@@ -384,6 +411,7 @@
       sessionStartTime = Date.now();
       peakViewers = 0;
       viewers = [];
+      publicAppOrigin = (result.publicAppOrigin || publicAppOrigin || '').trim().replace(/\/$/, '');
 
       $('sessionIdText').textContent = sessionId;
       const origin = getShareOrigin();
@@ -398,6 +426,7 @@
       qrImg.onerror = () => { qrImg.style.display = 'none'; };
 
       showState('active');
+      startHeartbeat();
       toast('Session created!', 'success');
     } catch (err) {
       toast('Failed to create session: ' + err.message, 'error');
@@ -501,6 +530,7 @@
 
       $('preShareControls').style.display = 'none';
       $('postShareControls').style.display = '';
+      $('endSessionOnly').style.display = 'none';
       toast('Screen sharing started!', 'success');
 
     } catch (err) {
@@ -516,15 +546,57 @@
     }
   }
 
-  // ─── Stop Sharing ──────────────────────────────────────
+  // ─── Stop Sharing (media only — session stays alive) ─────
   async function stopSharing() {
     try {
       if (localStream) { localStream.getTracks().forEach(t => t.stop()); localStream = null; }
       if (videoProducer) { videoProducer.close(); videoProducer = null; }
       if (audioProducer) { audioProducer.close(); audioProducer = null; }
       if (sendTransport) { sendTransport.close(); sendTransport = null; }
+      device = null;
 
-      await emitAsync('host:stop-sharing', {});
+      // Clear preview
+      const preview = $('previewVideo');
+      if (preview.srcObject) {
+        preview.srcObject.getTracks().forEach(t => t.stop());
+        preview.srcObject = null;
+      }
+
+      await emitAsync('host:stop-sharing', {}).catch(() => {});
+
+      // Return to pre-share UI (session still active)
+      $('postShareControls').style.display = 'none';
+      $('preShareControls').style.display = '';
+      $('endSessionOnly').style.display = '';
+      $('btnShareScreen').disabled = false;
+      $('btnShareScreen').innerHTML = 'Share Screen';
+
+      toast('Screen sharing stopped. Session is still active.');
+    } catch (err) {
+      console.error('[Host] Error stopping share:', err);
+    }
+  }
+
+  // ─── End Session (destroys session entirely) ──────────────
+  async function endSession() {
+    try {
+      stopHeartbeat();
+
+      // Stop local media first
+      if (localStream) { localStream.getTracks().forEach(t => t.stop()); localStream = null; }
+      if (videoProducer) { videoProducer.close(); videoProducer = null; }
+      if (audioProducer) { audioProducer.close(); audioProducer = null; }
+      if (sendTransport) { sendTransport.close(); sendTransport = null; }
+      device = null;
+
+      // Clear preview
+      const preview = $('previewVideo');
+      if (preview.srcObject) {
+        preview.srcObject.getTracks().forEach(t => t.stop());
+        preview.srcObject = null;
+      }
+
+      await emitAsync('host:end-session', {}).catch(() => {});
       const duration = Math.round((Date.now() - sessionStartTime) / 1000);
 
       $('summaryDuration').textContent = formatDuration(duration);
@@ -532,10 +604,48 @@
 
       showState('ended');
       socket.disconnect();
+      socket = null;
     } catch (err) {
-      console.error('[Host] Error stopping:', err);
+      console.error('[Host] Error ending session:', err);
       showState('ended');
     }
+  }
+
+  // ─── Full state reset for new session ─────────────────────
+  function resetForNewSession() {
+    stopHeartbeat();
+
+    // Clean up any lingering media
+    if (localStream) { localStream.getTracks().forEach(t => t.stop()); localStream = null; }
+    if (videoProducer) { try { videoProducer.close(); } catch(e) {} videoProducer = null; }
+    if (audioProducer) { try { audioProducer.close(); } catch(e) {} audioProducer = null; }
+    if (sendTransport) { try { sendTransport.close(); } catch(e) {} sendTransport = null; }
+    device = null;
+
+    // Clear preview video (fixes stale frame bug)
+    const preview = $('previewVideo');
+    if (preview.srcObject) {
+      preview.srcObject.getTracks().forEach(t => t.stop());
+      preview.srcObject = null;
+    }
+
+    if (socket) { try { socket.disconnect(); } catch(e) {} socket = null; }
+
+    sessionId = null;
+    sessionStartTime = null;
+    peakViewers = 0;
+    viewers = [];
+
+    // Reset UI
+    $('postShareControls').style.display = 'none';
+    $('preShareControls').style.display = '';
+    $('endSessionOnly').style.display = '';
+    $('btnShareScreen').disabled = false;
+    $('btnShareScreen').innerHTML = 'Share Screen';
+    $('btnCreateSession').disabled = false;
+    $('btnCreateSession').innerHTML = 'Start New Session';
+
+    showState('landing');
   }
 
   // ─── Utility ───────────────────────────────────────────
@@ -553,11 +663,9 @@
   $('btnCreateSession').addEventListener('click', createSession);
   $('btnShareScreen').addEventListener('click', shareScreen);
   $('btnStopSharing').addEventListener('click', stopSharing);
-  $('btnNewSession').addEventListener('click', () => {
-    showState('landing');
-    $('btnCreateSession').disabled = false;
-    $('btnCreateSession').innerHTML = 'Start New Session';
-  });
+  $('btnEndSession').addEventListener('click', endSession);
+  $('btnEndSessionAlt').addEventListener('click', endSession);
+  $('btnNewSession').addEventListener('click', resetForNewSession);
 
   $('hostName').addEventListener('keydown', (e) => {
     if (e.key === 'Enter') createSession();
@@ -565,6 +673,10 @@
 
   // ─── Browser Support Check ─────────────────────────────
   loadRuntimeConfig();
+
+  window.addEventListener('beforeunload', () => {
+    stopHeartbeat();
+  });
 
   if (!navigator.mediaDevices || !navigator.mediaDevices.getDisplayMedia) {
     const secureHint = (!window.isSecureContext && location.hostname !== 'localhost' && location.hostname !== '127.0.0.1')

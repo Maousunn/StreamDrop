@@ -1,9 +1,9 @@
 import React, { useState, useCallback, useRef } from 'react';
 import {
   View, Text, TextInput, TouchableOpacity, StyleSheet,
-  ActivityIndicator, Platform, Animated,
+  ActivityIndicator, Platform, KeyboardAvoidingView, ScrollView,
 } from 'react-native';
-import { SERVER_URL, isServerConfigured } from '../config/server';
+import { discoverServerForSession } from '../utils/serverDiscovery';
 
 // Design tokens
 const C = {
@@ -24,7 +24,12 @@ export default function JoinScreen({ navigation, route }) {
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
   const [nameError, setNameError] = useState('');
+  const [discoveryStatus, setDiscoveryStatus] = useState('');
   const nameRef = useRef(null);
+
+  // Focus states for TV navigation
+  const [focusedInput, setFocusedInput] = useState(null);
+  const [focusedButton, setFocusedButton] = useState(null);
 
   const validate = () => {
     const sid = sessionId.trim().toUpperCase();
@@ -55,42 +60,50 @@ export default function JoinScreen({ navigation, route }) {
     const sid = sessionId.trim().toUpperCase();
     const name = displayName.trim();
 
-    if (!isServerConfigured()) {
-      setError('Set your PC Wi-Fi IP in src/config/server.js before building the app.');
-      return;
-    }
-
     setLoading(true);
     setError('');
+    setDiscoveryStatus('Looking for OmniCast on this Wi-Fi...');
 
     try {
-      const healthRes = await fetch(`${SERVER_URL}/api/health`);
-      if (!healthRes.ok) throw new Error(`Server responded with ${healthRes.status}`);
+      const discovery = await discoverServerForSession(sid, {
+        onProgress: ({ scanned, total }) => {
+          if (total) setDiscoveryStatus(`Scanning local network (${scanned}/${total})...`);
+        },
+      });
 
-      const res = await fetch(`${SERVER_URL}/api/sessions/${sid}`);
-      if (!res.ok) throw new Error(`Session lookup failed with ${res.status}`);
-      const data = await res.json();
-
-      if (!data.exists) {
-        setError('Session not found. Check the code and try again.');
+      if (!discovery.exists || !discovery.serverUrl) {
+        setError(discovery.reachableServerUrl
+          ? 'OmniCast was found, but this session code is not active.'
+          : 'Cannot find OmniCast on this Wi-Fi. Make sure both devices are on the same network.');
         setLoading(false);
+        setDiscoveryStatus('');
         return;
       }
 
       navigation.navigate('Watch', {
         sessionId: sid,
         displayName: name,
-        serverUrl: SERVER_URL,
+        serverUrl: discovery.serverUrl,
       });
     } catch (err) {
-      setError('Cannot reach server. Make sure both devices are on the same Wi-Fi.');
+      setError('Cannot find OmniCast on this Wi-Fi. Make sure both devices are on the same network.');
     } finally {
       setLoading(false);
+      setDiscoveryStatus('');
     }
   }, [sessionId, displayName, navigation]);
 
   return (
-    <View style={styles.container}>
+    <KeyboardAvoidingView
+      style={styles.container}
+      behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
+      keyboardVerticalOffset={Platform.OS === 'ios' ? 0 : 0}
+    >
+      <ScrollView
+        contentContainerStyle={styles.scrollContent}
+        keyboardShouldPersistTaps="handled"
+        showsVerticalScrollIndicator={false}
+      >
       {/* Logo */}
       <View style={styles.header}>
         <View style={styles.logoMark}>
@@ -106,7 +119,11 @@ export default function JoinScreen({ navigation, route }) {
         <View style={styles.card}>
           <Text style={styles.label}>SESSION CODE</Text>
           <TextInput
-            style={[styles.input, styles.inputMono]}
+            style={[
+              styles.input,
+              styles.inputMono,
+              focusedInput === 'session' && styles.focusedElement
+            ]}
             value={sessionId}
             onChangeText={(t) => { setSessionId(t.toUpperCase().replace(/[^A-Z0-9]/g, '')); setError(''); }}
             placeholder="XK29QT"
@@ -116,27 +133,43 @@ export default function JoinScreen({ navigation, route }) {
             autoFocus
             returnKeyType="next"
             onSubmitEditing={() => nameRef.current?.focus()}
+            onFocus={() => setFocusedInput('session')}
+            onBlur={() => setFocusedInput(null)}
           />
 
           <Text style={[styles.label, { marginTop: 16 }]}>YOUR NAME</Text>
           <TextInput
             ref={nameRef}
-            style={styles.input}
+            style={[
+              styles.input,
+              focusedInput === 'name' && styles.focusedElement
+            ]}
             value={displayName}
             onChangeText={(t) => { setDisplayName(t); if (t.trim().length >= 2) setNameError(''); }}
             placeholder="Enter your name"
             placeholderTextColor={C.text3}
             maxLength={30}
-            returnKeyType="go"
+            returnKeyType="join"
             onSubmitEditing={handleJoin}
+            onFocus={() => setFocusedInput('name')}
+            onBlur={() => setFocusedInput(null)}
           />
           {nameError ? <Text style={styles.fieldError}>{nameError}</Text> : null}
+          <Text style={styles.discoveryHint}>
+            The app will find the OmniCast server automatically on this Wi-Fi.
+          </Text>
 
           <TouchableOpacity
-            style={[styles.button, loading && styles.buttonDisabled]}
+            style={[
+              styles.button,
+              loading && styles.buttonDisabled,
+              focusedButton === 'join' && styles.focusedElement
+            ]}
             onPress={handleJoin}
             disabled={loading}
             activeOpacity={0.7}
+            onFocus={() => setFocusedButton('join')}
+            onBlur={() => setFocusedButton(null)}
           >
             {loading ? (
               <ActivityIndicator color="#fff" />
@@ -152,22 +185,30 @@ export default function JoinScreen({ navigation, route }) {
           </View>
 
           <TouchableOpacity
-            style={styles.qrButton}
+            style={[
+              styles.qrButton,
+              focusedButton === 'qr' && styles.focusedElement
+            ]}
             onPress={() => navigation.navigate('QRScan')}
             activeOpacity={0.7}
+            onFocus={() => setFocusedButton('qr')}
+            onBlur={() => setFocusedButton(null)}
           >
             <Text style={styles.qrButtonText}>Scan QR Code</Text>
           </TouchableOpacity>
 
           {error ? <Text style={styles.error}>{error}</Text> : null}
+          {discoveryStatus ? <Text style={styles.discoveryStatus}>{discoveryStatus}</Text> : null}
         </View>
       </View>
-    </View>
+      </ScrollView>
+    </KeyboardAvoidingView>
   );
 }
 
 const styles = StyleSheet.create({
-  container: { flex: 1, backgroundColor: C.bg, padding: 24 },
+  container: { flex: 1, backgroundColor: C.bg },
+  scrollContent: { flexGrow: 1, padding: 24 },
   header: {
     flexDirection: 'row', alignItems: 'center', gap: 10,
     paddingTop: Platform.OS === 'android' ? 16 : 48, marginBottom: 32,
@@ -186,9 +227,11 @@ const styles = StyleSheet.create({
   subtitle: {
     fontSize: 15, color: C.text2, textAlign: 'center', marginBottom: 20, lineHeight: 22,
   },
-  serverHint: {
-    fontSize: 11, color: C.text3, textAlign: 'center', marginBottom: 16,
-    fontFamily: Platform.OS === 'ios' ? 'Menlo' : 'monospace',
+  discoveryHint: {
+    color: C.text3, fontSize: 12, lineHeight: 18, marginTop: 14, textAlign: 'center',
+  },
+  discoveryStatus: {
+    color: C.text2, fontSize: 12, marginTop: 8, textAlign: 'center',
   },
   card: {
     backgroundColor: C.surface, borderRadius: 14, borderWidth: 1,
@@ -223,4 +266,13 @@ const styles = StyleSheet.create({
     alignItems: 'center', borderWidth: 1, borderColor: C.border,
   },
   qrButtonText: { color: C.text2, fontSize: 14, fontWeight: '500' },
+  focusedElement: {
+    borderColor: '#fff',
+    borderWidth: 2,
+    shadowColor: '#fff',
+    shadowOffset: { width: 0, height: 0 },
+    shadowOpacity: 0.5,
+    shadowRadius: 10,
+    elevation: 5,
+  },
 });

@@ -161,6 +161,9 @@
   let currentLayer = 2;
   let videoConsumerId = null;
   let networkQuality = 'good';
+  let consumeInFlight = false;
+  let overlayAutoHideInitialized = false;
+  let showOverlayControls = null;
 
   const $ = id => document.getElementById(id);
 
@@ -297,7 +300,15 @@
   function registerViewerEvents() {
     socket.on('session:host-stopped', () => {
       showState('ended');
-      cleanup();
+      cleanupMedia();
+      if (socket) { socket.disconnect(); socket = null; }
+    });
+
+    // Host stopped sharing but session is still alive — go back to waiting
+    socket.on('session:sharing-stopped', () => {
+      cleanupMedia();
+      showState('waiting');
+      toast('Host stopped sharing. Waiting for host to share again...');
     });
 
     socket.on('session:new-producer', async ({ producerId, kind }) => {
@@ -328,7 +339,16 @@
 
   // ─── Start Consuming ──────────────────────────────────
   async function startConsuming(rtpCapabilities) {
+    if (consumeInFlight) return;
+    consumeInFlight = true;
+
     try {
+      if (recvTransport) {
+        try { recvTransport.close(); } catch (e) {}
+        recvTransport = null;
+      }
+      videoConsumerId = null;
+
       device = new mediasoupClient.Device();
       await device.load({ routerRtpCapabilities: rtpCapabilities });
 
@@ -347,6 +367,14 @@
 
       const cResult = await emitAsync('viewer:consume', { sessionId, rtpCapabilities: device.rtpCapabilities });
       if (!cResult.success) throw new Error(cResult.error);
+      if (!Array.isArray(cResult.consumers) || !cResult.consumers.some(c => c.kind === 'video')) {
+        if (recvTransport) {
+          try { recvTransport.close(); } catch (e) {}
+          recvTransport = null;
+        }
+        showState('waiting');
+        return;
+      }
 
       const stream = new MediaStream();
 
@@ -368,7 +396,18 @@
       const video = $('watchVideo');
       video.style.opacity = '0';
       video.srcObject = stream;
-      await video.play().catch(() => {});
+      video.muted = false;
+      try {
+        await video.play();
+        isMuted = false;
+        $('btnMute').innerHTML = icon('volumeHigh');
+      } catch (playError) {
+        video.muted = true;
+        await video.play();
+        isMuted = true;
+        $('btnMute').innerHTML = icon('volumeMute');
+        toast('Stream started muted. Use the speaker button to hear audio.');
+      }
       requestAnimationFrame(() => { video.style.opacity = '1'; });
 
       showState('watching');
@@ -381,6 +420,8 @@
     } catch (err) {
       toast('Failed to receive stream: ' + err.message, 'error');
       console.error('[Receiver] Consume error:', err);
+    } finally {
+      consumeInFlight = false;
     }
   }
 
@@ -431,7 +472,13 @@
     const top = $('topOverlay');
     const bottom = $('bottomOverlay');
 
-    function showOverlay() {
+    if (overlayAutoHideInitialized) {
+      showOverlayControls?.();
+      return;
+    }
+    overlayAutoHideInitialized = true;
+
+    showOverlayControls = function showOverlay() {
       top.classList.remove('hidden');
       bottom.classList.remove('hidden');
       clearTimeout(overlayTimeout);
@@ -439,12 +486,12 @@
         top.classList.add('hidden');
         bottom.classList.add('hidden');
       }, 3500);
-    }
+    };
 
-    document.addEventListener('mousemove', showOverlay);
-    document.addEventListener('touchstart', showOverlay);
-    document.addEventListener('keydown', showOverlay);
-    showOverlay();
+    document.addEventListener('mousemove', showOverlayControls);
+    document.addEventListener('touchstart', showOverlayControls);
+    document.addEventListener('keydown', showOverlayControls);
+    showOverlayControls();
   }
 
   // ─── Fullscreen ────────────────────────────────────────
@@ -478,6 +525,7 @@
     const vol = e.target.value / 100;
     $('watchVideo').volume = vol;
     isMuted = vol === 0;
+    $('watchVideo').muted = isMuted;
     $('btnMute').innerHTML = isMuted ? icon('volumeMute') : icon('volumeHigh');
   });
 
@@ -498,14 +546,19 @@
     $('btnJoin').innerHTML = 'Join Session';
   }
 
-  function cleanup() {
+  function cleanupMedia() {
     if (recvTransport) { try { recvTransport.close(); } catch(e) {} recvTransport = null; }
-    if (socket) { socket.disconnect(); socket = null; }
     device = null;
     videoConsumerId = null;
+    consumeInFlight = false;
     const video = $('watchVideo');
     if (video.srcObject) { video.srcObject.getTracks().forEach(t => t.stop()); video.srcObject = null; }
     if (isFullscreen) exitFullscreen();
+  }
+
+  function cleanup() {
+    cleanupMedia();
+    if (socket) { socket.disconnect(); socket = null; }
   }
 
   // ─── Event Listeners ──────────────────────────────────

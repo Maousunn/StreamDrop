@@ -17,8 +17,122 @@ const sessionManager = require('./lib/sessionManager');
 const mediasoupManager = require('./lib/mediasoupManager');
 const { registerSignalHandlers } = require('./lib/signalHandlers');
 
-const PORT = parseInt(process.env.PORT) || 3000;
-const PUBLIC_APP_ORIGIN = process.env.PUBLIC_APP_ORIGIN || '';
+const os = require('os');
+
+const DEFAULT_PORT = 3000;
+const DEFAULT_LISTEN_HOST = '0.0.0.0';
+const LOOPBACK_IP = '127.0.0.1';
+const LOOPBACK_HOSTNAME = 'localhost';
+const PLACEHOLDER_IP_PATTERN = /YOUR_[A-Z_]*IP/i;
+
+function parsePort(value, fallback = DEFAULT_PORT) {
+  const parsed = Number.parseInt(value, 10);
+  return Number.isInteger(parsed) && parsed > 0 ? parsed : fallback;
+}
+
+/**
+ * Get ALL non-internal IPv4 addresses with interface metadata.
+ * Returns objects { address, name, hasGateway } for every external interface.
+ */
+function getLocalInterfaces() {
+  const interfaces = os.networkInterfaces();
+  const result = [];
+
+  for (const name of Object.keys(interfaces)) {
+    for (const iface of interfaces[name]) {
+      const familyV4Value = typeof iface.family === 'string' ? 'IPv4' : 4;
+      if (iface.family === familyV4Value && !iface.internal) {
+        result.push({
+          address: iface.address,
+          name,
+          // An interface with no default gateway usually has 255.255.255.0 mask
+          // and is a virtual adapter (VirtualBox, VMware, WSL, etc.)
+          // We cannot read the gateway from Node's os.networkInterfaces(),
+          // so we heuristically skip well-known virtual adapter subnets.
+          isVirtual: isVirtualSubnet(iface.address),
+        });
+      }
+    }
+  }
+
+  return result;
+}
+
+/**
+ * Heuristic: 192.168.56.x (VirtualBox), 172.x host-only, 10.0.2.x (QEMU/VBox NAT)
+ * are commonly virtual adapters. The real LAN is typically 192.168.0.x or 192.168.1.x.
+ */
+function isVirtualSubnet(ip) {
+  if (/^192\.168\.56\./.test(ip)) return true;  // VirtualBox host-only
+  if (/^192\.168\.33\./.test(ip)) return true;  // Vagrant default
+  if (/^10\.0\.2\./.test(ip)) return true;       // QEMU/VirtualBox NAT
+  if (/^172\.1[6-9]\./.test(ip) || /^172\.2\d\./.test(ip) || /^172\.3[0-1]\./.test(ip)) return true;
+  return false;
+}
+
+/**
+ * Get all non-internal IPv4 addresses (strings only).
+ */
+function getLocalIps() {
+  return getLocalInterfaces().map(i => i.address);
+}
+
+/**
+ * Pick the "best" LAN IP for display/QR purposes:
+ * Prefer a non-virtual private address (real LAN).
+ */
+function getLocalIp() {
+  const ifaces = getLocalInterfaces();
+
+  // First: non-virtual private address (the real LAN)
+  const realLan = ifaces.find(i => !i.isVirtual && /^(192\.168\.|10\.|172\.(1[6-9]|2\d|3[0-1])\.)/.test(i.address));
+  if (realLan) return realLan.address;
+
+  // Fallback: any non-virtual address
+  const anyReal = ifaces.find(i => !i.isVirtual);
+  if (anyReal) return anyReal.address;
+
+  // Last resort: any address, even virtual
+  if (ifaces.length > 0) return ifaces[0].address;
+
+  return LOOPBACK_IP;
+}
+
+const detectedIp = getLocalIp();
+const allLocalIps = getLocalIps();
+const PORT = parsePort(process.env.PORT);
+const LISTEN_HOST = process.env.HOST || process.env.BIND_HOST || DEFAULT_LISTEN_HOST;
+
+function getHostname(value) {
+  if (!value) return '';
+  try {
+    return new URL(value).hostname;
+  } catch (err) {
+    return String(value).trim();
+  }
+}
+
+function isLoopbackHost(value) {
+  const hostname = getHostname(value).toLowerCase();
+  return hostname === LOOPBACK_HOSTNAME || hostname === LOOPBACK_IP;
+}
+
+function shouldUseAutoNetworkValue(value) {
+  return !value || PLACEHOLDER_IP_PATTERN.test(value) || isLoopbackHost(value);
+}
+
+// Automatically configure IP if using default or not set
+if (shouldUseAutoNetworkValue(process.env.MEDIASOUP_ANNOUNCED_IP)) {
+  process.env.MEDIASOUP_ANNOUNCED_IP = detectedIp;
+}
+if (shouldUseAutoNetworkValue(process.env.PUBLIC_APP_ORIGIN)) {
+  process.env.PUBLIC_APP_ORIGIN = `http://${detectedIp}:${PORT}`;
+}
+
+// Store ALL IPs for mediasoup multi-listen
+process.env._ALL_LOCAL_IPS = JSON.stringify(allLocalIps);
+
+const PUBLIC_APP_ORIGIN = process.env.PUBLIC_APP_ORIGIN;
 
 // ─── Express Setup ──────────────────────────────────────────
 
@@ -53,6 +167,7 @@ app.get('/api/sessions/:id', (req, res) => {
  */
 app.get('/api/health', (req, res) => {
   res.json({
+    app: 'omnicast',
     status: 'ok',
     activeSessions: sessionManager.activeCount,
     uptime: Math.round(process.uptime()),
@@ -66,6 +181,9 @@ app.get('/api/health', (req, res) => {
 app.get('/api/config', (req, res) => {
   res.json({
     publicAppOrigin: PUBLIC_APP_ORIGIN,
+    detectedIp,
+    allIps: allLocalIps,
+    port: PORT,
   });
 });
 
@@ -102,15 +220,16 @@ async function start() {
     registerSignalHandlers(io);
 
     // 3. Start HTTP server
-    httpServer.listen(PORT, '0.0.0.0', () => {
+    httpServer.listen(PORT, LISTEN_HOST, () => {
       console.log('');
       console.log('╔══════════════════════════════════════════════════╗');
       console.log('║              OmniCast Server                   ║');
       console.log('╠══════════════════════════════════════════════════╣');
-      console.log(`║  Server running on http://0.0.0.0:${PORT}          ║`);
-      console.log(`║  Host page:     http://localhost:${PORT}/host/      ║`);
-      console.log(`║  Receiver page: http://localhost:${PORT}/receiver/  ║`);
-      console.log(`║  Workers: ${mediasoupManager.workers.length} mediasoup worker(s)              ║`);
+      console.log(`║  Primary LAN IP: ${detectedIp}`);
+      console.log(`║  All IPs: ${allLocalIps.join(', ')}`);
+      console.log(`║  Host page:     http://${LOOPBACK_HOSTNAME}:${PORT}/host/`);
+      console.log(`║  Receiver page: http://${detectedIp}:${PORT}/receiver/`);
+      console.log(`║  Workers: ${mediasoupManager.workers.length} mediasoup worker(s)`);
       console.log('╚══════════════════════════════════════════════════╝');
       console.log('');
     });
