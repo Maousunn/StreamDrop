@@ -1,6 +1,6 @@
 {
   "name": "omnicast",
-  "version": "1.1.0",
+  "version": "1.3.0",
   "description": "Real-time screen sharing web app using mediasoup SFU architecture",
   "main": "server.js",
   "scripts": {

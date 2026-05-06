@@ -80,8 +80,8 @@ android {
         applicationId "com.omnicast"
         minSdkVersion rootProject.ext.minSdkVersion
         targetSdkVersion rootProject.ext.targetSdkVersion
-        versionCode 2
-        versionName "1.1.0"
+        versionCode 3
+        versionName "1.3.0"
         multiDexEnabled true
 
         // Only include ARM architectures (physical phones/TVs). 

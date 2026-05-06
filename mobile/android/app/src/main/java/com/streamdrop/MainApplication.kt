@@ -19,6 +19,7 @@ class MainApplication : Application(), ReactApplication {
         override fun getPackages(): List<ReactPackage> {
           val packages = PackageList(this).packages
           packages.add(LanDiscoveryPackage())
+          packages.add(AudioRoutePackage())
           return packages
         }
 

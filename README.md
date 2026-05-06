@@ -18,6 +18,13 @@ Real-time screen sharing over your local network. Share your screen from a PC an
 - **Stop & Resume sharing** — Host can stop sharing and restart without ending the session
 - **Multi-interface ICE** — WebRTC candidates announced for all network interfaces so mobile devices always connect
 
+## What's New in v1.3.0
+
+- **Native Loudspeaker Audio Routing** — Implemented a custom Android native module (`AudioRouteModule`) to bypass default WebRTC behavior and automatically route stream audio through the device's loudspeaker instead of the earpiece.
+- **Audio-Video Sync & Encoding Optimization** — Reconfigured the host's WebRTC encoding pipeline to optimize audio quality for screen sharing. System audio is now captured without aggressive voice-focused processing (echo cancellation, noise suppression), preventing A/V drift and ensuring stable 60 FPS playback.
+- **TV Remote Navigation & Focus States** — Radically improved the Android TV viewing experience. The video controls overlay now intelligently wakes up upon pressing any D-pad arrow key on the remote. Missing visual focus highlights have been added to all interactive elements (like the Quality modal) so you always know where you are.
+- **Fixed TV Orientation Bug** — Resolved a UI bug where exiting a session on an Android TV would incorrectly trigger a mobile-centric portrait orientation lock, squishing the application constraints. The TV app now permanently maintains its proper landscape aspect ratio.
+
 ## What's New in v1.2.0
 
 - **Fixed mobile black screen** — WebRTC media transport now announces ICE candidates for every network interface (Ethernet, Wi-Fi, etc.) rather than just one. Devices with VirtualBox/VMware adapters no longer fail to reach the phone.

@@ -1,6 +1,9 @@
 import { useEffect, useRef, useState, useCallback } from 'react';
 import { Device } from 'mediasoup-client';
 import { MediaStream } from 'react-native-webrtc';
+import { NativeModules } from 'react-native';
+
+const { AudioRoute } = NativeModules;
 
 /**
  * useWebRTC — mediasoup-client consumer hook for React Native.
@@ -236,6 +239,13 @@ export default function useWebRTC(socket, sessionId, routerRtpCapabilities, hasV
       setConnected(true);
       setStatus('ready');
       hasConsumedRef.current = true;
+      
+      // Force audio to loudspeaker immediately after stream connects
+      if (AudioRoute) {
+        setTimeout(() => {
+          AudioRoute.forceSpeakerphone();
+        }, 500); // Small delay to ensure WebRTC has finished its own routing
+      }
     } catch (error) {
       console.error('[useWebRTC] Consume error:', error);
       setStatus('error');

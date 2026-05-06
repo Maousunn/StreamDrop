@@ -271,8 +271,9 @@
 
   function pickVideoCodec(dev) {
     const codecs = dev?.rtpCapabilities?.codecs || [];
-    return codecs.find(c => c.mimeType?.toLowerCase() === 'video/vp8')
-      || codecs.find(c => c.mimeType?.toLowerCase() === 'video/h264')
+    // Prioritize H264 for hardware decoding on weak Android TV chips to maintain A/V sync
+    return codecs.find(c => c.mimeType?.toLowerCase() === 'video/h264')
+      || codecs.find(c => c.mimeType?.toLowerCase() === 'video/vp8')
       || codecs.find(c => c.mimeType?.toLowerCase() === 'video/vp9')
       || null;
   }
@@ -459,14 +460,22 @@
         throw new Error('Screen sharing is unavailable. Open the host page on localhost or use HTTPS.');
       }
 
+      const audioConstraints = includeAudio ? {
+        echoCancellation: false,
+        noiseSuppression: false,
+        autoGainControl: false,
+        sampleRate: 48000,
+        channelCount: 2
+      } : false;
+
       const constraints = {
         video: {
           width: { ideal: 1920 },
           height: { ideal: 1080 },
-          frameRate: { ideal: 60 },
+          frameRate: { ideal: 60 }, // Restored to 60 FPS
           displaySurface: 'monitor',
         },
-        audio: includeAudio,
+        audio: audioConstraints,
       };
 
       localStream = await navigator.mediaDevices.getDisplayMedia(constraints);
@@ -509,19 +518,47 @@
       videoProducer = await sendTransport.produce({
         track: videoTrack,
         encodings: [
-          { rid: 'r0', maxBitrate: 500000,  maxFramerate: 30, scalabilityMode: 'L1T3' },
-          { rid: 'r1', maxBitrate: 2000000, maxFramerate: 60, scalabilityMode: 'L1T3' },
-          { rid: 'r2', maxBitrate: 5000000, maxFramerate: 60, scalabilityMode: 'L1T3' },
+          // Single layer: Eliminates CPU overload and simulcast lag, forces constant 60 FPS
+          { maxBitrate: 6000000, maxFramerate: 60 }
         ],
         codec: preferredVideoCodec || undefined,
-        codecOptions: { videoGoogleStartBitrate: 1500 },
+        codecOptions: { videoGoogleStartBitrate: 2000 },
         appData: { source: 'screen' },
       });
 
       const audioTracks = localStream.getAudioTracks();
       if (audioTracks.length > 0) {
+        // Professional Audio Chain: Boost volume but use a Compressor to prevent clipping (distortion)
+        const audioContext = new (window.AudioContext || window.webkitAudioContext)({ sampleRate: 48000 });
+        const source = audioContext.createMediaStreamSource(new MediaStream([audioTracks[0]]));
+        
+        // 1. Pre-gain to bring the raw signal up
+        const preGain = audioContext.createGain();
+        preGain.gain.value = 2.0;
+        
+        // 2. Compressor to catch peaks and prevent rough distortion
+        const compressor = audioContext.createDynamicsCompressor();
+        compressor.threshold.value = -10; 
+        compressor.knee.value = 12;      
+        compressor.ratio.value = 8;      
+        compressor.attack.value = 0.003; 
+        compressor.release.value = 0.25;  
+        
+        // 3. Output gain to maintain steady, clean volume
+        const postGain = audioContext.createGain();
+        postGain.gain.value = 1.0;
+
+        source.connect(preGain);
+        preGain.connect(compressor);
+        compressor.connect(postGain);
+        
+        const destination = audioContext.createMediaStreamDestination();
+        postGain.connect(destination);
+        const boostedAudioTrack = destination.stream.getAudioTracks()[0];
+
         audioProducer = await sendTransport.produce({
-          track: audioTracks[0],
+          track: boostedAudioTrack,
+          encodings: [{ maxBitrate: 256000 }],
           appData: { source: 'screen-audio' },
         });
       }

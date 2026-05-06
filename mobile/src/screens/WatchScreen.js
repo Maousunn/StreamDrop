@@ -113,13 +113,17 @@ export default function WatchScreen({ navigation, route }) {
       socket.emit('viewer:leave-session', { sessionId });
       socket.disconnect();
     }
-    try { Orientation.lockToPortrait(); } catch (e) {}
+    if (!Platform.isTV) {
+      try { Orientation.lockToPortrait(); } catch (e) {}
+    }
     navigation.goBack();
   }, [socket, sessionId, navigation]);
 
   const toggleOrientation = useCallback(() => {
     if (isLandscape) {
-      try { Orientation.lockToPortrait(); } catch (e) {}
+      if (!Platform.isTV) {
+        try { Orientation.lockToPortrait(); } catch (e) {}
+      }
       setIsLandscape(false);
     } else {
       try { Orientation.lockToLandscape(); } catch (e) {}
@@ -139,7 +143,9 @@ export default function WatchScreen({ navigation, route }) {
     return () => {
       StatusBar.setHidden(false);
       clearTimeout(overlayTimer.current);
-      try { Orientation.lockToPortrait(); } catch (e) {}
+      if (!Platform.isTV) {
+        try { Orientation.lockToPortrait(); } catch (e) {}
+      }
     };
   }, []);
 
@@ -155,7 +161,9 @@ export default function WatchScreen({ navigation, route }) {
   useEffect(() => {
     if (hostStopped) {
       setSessionEnded(true);
-      try { Orientation.lockToPortrait(); } catch (e) {}
+      if (!Platform.isTV) {
+        try { Orientation.lockToPortrait(); } catch (e) {}
+      }
     }
   }, [hostStopped]);
 
@@ -251,7 +259,12 @@ export default function WatchScreen({ navigation, route }) {
                   </View>
                 </View>
                 {statusCopy.tone === 'error' ? (
-                  <TouchableOpacity style={styles.secondaryBtn} onPress={handleLeave}>
+                  <TouchableOpacity 
+                    style={[styles.secondaryBtn, focusedElement === 'error-back' && styles.focusedElement]} 
+                    onPress={handleLeave}
+                    onFocus={() => setFocusedElement('error-back')}
+                    onBlur={() => setFocusedElement(null)}
+                  >
                     <Text style={styles.secondaryBtnText}>Back</Text>
                   </TouchableOpacity>
                 ) : (
@@ -392,11 +405,17 @@ export default function WatchScreen({ navigation, route }) {
               return (
                 <TouchableOpacity
                   key={option.value}
-                  style={[styles.qualityMenuItem, isActive && styles.qualityMenuItemActive]}
+                  style={[
+                    styles.qualityMenuItem, 
+                    isActive && styles.qualityMenuItemActive,
+                    focusedElement === `quality-${option.value}` && styles.focusedElement
+                  ]}
                   onPress={() => {
                     setPreferredQuality(option.value);
                     setShowQualityMenu(false);
                   }}
+                  onFocus={() => setFocusedElement(`quality-${option.value}`)}
+                  onBlur={() => setFocusedElement(null)}
                 >
                   <Text style={[styles.qualityMenuItemText, isActive && styles.qualityMenuItemTextActive]}>
                     {option.label}

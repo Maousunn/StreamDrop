@@ -30,6 +30,7 @@ export default function TVControls({ children, onBack, onSelect }) {
             case 'up':
             case 'down':
               // Focus management handled natively
+              onSelect?.();
               break;
           }
         });
